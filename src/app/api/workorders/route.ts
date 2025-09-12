@@ -121,13 +121,20 @@ export async function POST(request: NextRequest) {
     
     // Generate unique work order ID
     const year = new Date().getFullYear()
-    const lastWO = await WorkOrder.findOne({}, {}, { sort: { createdAt: -1 } })
+    const lastWO = await WorkOrder.findOne(
+      { id: { $regex: `^WO-${year}-` } },
+      {},
+      { sort: { id: -1 } }
+    )
     let sequence = 1
     
     if (lastWO && lastWO.id) {
-      const lastSequence = parseInt(lastWO.id.split('-')[2])
-      if (!isNaN(lastSequence)) {
-        sequence = lastSequence + 1
+      const parts = lastWO.id.split('-')
+      if (parts.length === 3 && parts[0] === 'WO' && parts[1] === year.toString()) {
+        const lastSequence = parseInt(parts[2])
+        if (!isNaN(lastSequence)) {
+          sequence = lastSequence + 1
+        }
       }
     }
     

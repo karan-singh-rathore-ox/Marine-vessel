@@ -96,8 +96,8 @@ export default function HomePage() {
   const features = [
     {
       icon: <Ship className="h-8 w-8 text-blue-600" />,
-      title: "Complete Asset Hierarchy",
-      description: "Multi-level asset structure from vessel to components with 39 items across 5 levels",
+      title: "Complete vessel Hierarchy",
+      description: "Multi-level vessel structure from vessel to components with 39 items across 5 levels",
       link: "/assets",
       stats: "39 Assets"
     },
@@ -178,10 +178,10 @@ export default function HomePage() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
           <div className="text-center">
             <h1 className="text-4xl md:text-6xl font-bold mb-6">
-              Advanced Asset Management
+              Advanced Vessel Management
             </h1>
             <p className="text-xl md:text-2xl mb-8 text-blue-100">
-              Complete oil tanker asset hierarchy with real-time KPI tracking and performance analytics
+              Complete oil tanke vessel hierarchy with real-time KPI tracking and performance analytics
             </p>
             <div className="flex flex-col sm:flex-row gap-4 justify-center">
               <Link 
@@ -194,7 +194,7 @@ export default function HomePage() {
                 href="/assets" 
                 className="border-2 border-white text-white px-8 py-3 rounded-lg font-semibold hover:bg-white hover:text-blue-600 transition-colors flex items-center justify-center"
               >
-                Explore Assets <Ship className="ml-2 h-5 w-5" />
+                Explore Vessel's Assets <Ship className="ml-2 h-5 w-5" />
               </Link>
             </div>
           </div>
@@ -531,7 +531,7 @@ export default function HomePage() {
                 <span className="text-xl font-bold">M/T Ocean Pioneer</span>
               </div>
               <p className="text-gray-400">
-                Advanced asset management system for maritime operations with comprehensive KPI tracking.
+                Advanced vessel management system for maritime operations with comprehensive KPI tracking.
               </p>
             </div>
             

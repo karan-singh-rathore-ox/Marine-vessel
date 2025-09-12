@@ -3,8 +3,13 @@
 import React, { useState, useEffect } from 'react'
 import { 
   Plus, Search, Filter, Eye, CheckCircle, AlertTriangle, 
-  Clock, Calendar, FileText, Shield, Anchor, Droplets, X, Save
+  Clock, Calendar, FileText, Shield, Anchor, Droplets, X, Save, BarChart3
 } from 'lucide-react'
+import InspectionReportModal from '@/components/InspectionReportModal'
+import StatusActionButtons from '@/components/StatusActionButtons'
+import DeleteInspectionButton from '@/components/DeleteInspectionButton'
+import Toast from '@/components/Toast'
+import { useToast } from '@/hooks/useToast'
 
 interface Inspection {
   _id?: string
@@ -40,8 +45,8 @@ const InspectionsPage = () => {
   const [typeFilter, setTypeFilter] = useState('all')
   const [selectedInspection, setSelectedInspection] = useState<Inspection | null>(null)
   const [showCreateForm, setShowCreateForm] = useState(false)
+  const [showReportModal, setShowReportModal] = useState(false)
   const [formLoading, setFormLoading] = useState(false)
-
   const [formData, setFormData] = useState({
     title: '',
     type: 'Internal' as 'SOLAS' | 'MARPOL' | 'VIQ7' | 'Internal' | 'Class',
@@ -68,80 +73,10 @@ const InspectionsPage = () => {
       const response = await fetch(`/api/inspections?${queryParams}`)
       if (response.ok) {
         const data = await response.json()
-        setInspections(data.data || [])
+        const updatedInspections = checkAndUpdateOverdue(data.data || [])
+        setInspections(updatedInspections)
       } else {
-        // Fallback mock data
-        setInspections([
-          {
-            id: 'INS-2025-001',
-            title: 'SOLAS Safety Equipment Inspection',
-            type: 'SOLAS',
-            assetId: 'SYS-LIFE',
-            assetName: 'Life-Saving Appliances',
-            status: 'completed',
-            priority: 'critical',
-            inspector: 'Safety Officer',
-            scheduledDate: '2025-01-15',
-            completedDate: '2025-01-15',
-            findings: 12,
-            deficiencies: 2,
-            complianceScore: 85,
-            nextDue: '2025-04-15'
-          },
-          {
-            id: 'INS-2025-002',
-            title: 'MARPOL Oil Pollution Prevention',
-            type: 'MARPOL',
-            assetId: 'SYS-CARGO',
-            assetName: 'Cargo Transfer System',
-            status: 'in_progress',
-            priority: 'high',
-            inspector: 'Chief Officer',
-            scheduledDate: '2025-01-22',
-            findings: 0,
-            deficiencies: 0
-          },
-          {
-            id: 'INS-2025-003',
-            title: 'VIQ7 Navigation Systems Check',
-            type: 'VIQ7',
-            assetId: 'SYS-NAV',
-            assetName: 'Navigation & Communication System',
-            status: 'scheduled',
-            priority: 'medium',
-            inspector: 'Chief Officer',
-            scheduledDate: '2025-01-25',
-            findings: 0,
-            deficiencies: 0
-          },
-          {
-            id: 'INS-2025-004',
-            title: 'Engine Room Fire Safety Check',
-            type: 'Internal',
-            assetId: 'SYS-FIRE',
-            assetName: 'Fire Detection & Suppression System',
-            status: 'overdue',
-            priority: 'critical',
-            inspector: '2nd Engineer',
-            scheduledDate: '2025-01-10',
-            findings: 0,
-            deficiencies: 0
-          },
-          {
-            id: 'INS-2025-005',
-            title: 'Class Survey - Main Engine',
-            type: 'Class',
-            assetId: 'SYS-PROP',
-            assetName: 'Main Propulsion System',
-            status: 'scheduled',
-            priority: 'high',
-            inspector: 'Class Surveyor',
-            scheduledDate: '2025-02-01',
-            findings: 0,
-            deficiencies: 0,
-            nextDue: '2026-02-01'
-          }
-        ])
+        
       }
     } catch (error) {
       console.error('Error fetching inspections:', error)
@@ -162,7 +97,26 @@ const InspectionsPage = () => {
       console.error('Error fetching assets:', error)
     }
   }
-
+  const checkAndUpdateOverdue = (inspections: Inspection[]) => {
+    const now = new Date();
+    return inspections.map(inspection => {
+      // Convert scheduled date to Date object
+      const scheduledDate = new Date(inspection.scheduledDate);
+      
+      // If inspection is scheduled or in_progress and past due date
+      if (
+        (inspection.status === 'scheduled' || inspection.status === 'in_progress') &&
+        scheduledDate < now
+      ) {
+        return {
+          ...inspection,
+          status: 'overdue' as const
+        };
+      }
+      
+      return inspection;
+    });
+  };
   const handleCreateInspection = async (e: React.FormEvent) => {
     e.preventDefault()
     setFormLoading(true)
@@ -202,6 +156,18 @@ const InspectionsPage = () => {
     }
   }
 
+  const handleViewReport = (inspection: Inspection) => {
+    if (inspection.status === 'scheduled' || inspection.status === 'overdue') {
+    showToast(
+      `Analytics not available for ${inspection.status} inspections. Complete the inspection to view analytics.`,
+      'warning'
+    )
+    return
+  }
+    setSelectedInspection(inspection)
+    setShowReportModal(true)
+  }
+  const { toast, showToast, hideToast } = useToast()
   const resetForm = () => {
     setFormData({
       title: '',
@@ -213,7 +179,9 @@ const InspectionsPage = () => {
       nextDue: ''
     })
   }
+  
 
+  
   const getStatusColor = (status: string) => {
     switch (status) {
       case 'completed': return 'bg-green-100 text-green-800'
@@ -475,12 +443,24 @@ const InspectionsPage = () => {
                     </div>
                     
                     <div className="flex items-center space-x-2">
+                      <StatusActionButtons 
+                            inspection={inspection} 
+                            onStatusUpdate={fetchInspections} 
+                          />
+
                       <button 
                         onClick={() => setSelectedInspection(inspection)}
                         className="p-2 text-gray-400 hover:text-blue-600 rounded-md hover:bg-blue-50"
                         title="View Details"
                       >
                         <Eye className="h-4 w-4" />
+                      </button>
+                      <button 
+                        onClick={() => handleViewReport(inspection)}
+                        className="p-2 text-gray-400 hover:text-green-600 rounded-md hover:bg-green-50"
+                        title="View KPI Report"
+                      >
+                        <BarChart3 className="h-4 w-4" />
                       </button>
                     </div>
                   </div>
@@ -667,7 +647,7 @@ const InspectionsPage = () => {
         )}
 
         {/* Inspection Detail Modal */}
-        {selectedInspection && (
+        {selectedInspection && !showReportModal && (
           <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
             <div className="bg-white rounded-lg max-w-3xl w-full mx-4 max-h-[90vh] overflow-y-auto">
               <div className="p-6">
@@ -768,13 +748,32 @@ const InspectionsPage = () => {
                 </div>
                 
                 <div className="flex justify-end space-x-3 pt-6 mt-6 border-t">
+                  <DeleteInspectionButton
+                    inspection={selectedInspection}
+                    onDeleteSuccess={() => {
+                      setSelectedInspection(null) // Close modal
+                      fetchInspections() // Refresh data
+                    }}
+                  />
                   <button 
                     onClick={() => setSelectedInspection(null)}
                     className="px-4 py-2 border border-gray-300 rounded-md text-gray-700 hover:bg-gray-50"
                   >
                     Close
                   </button>
-                  <button className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700">
+                  <button 
+                    onClick={() => {
+                        if (selectedInspection.status === 'scheduled' || selectedInspection.status === 'overdue') {
+                          showToast(
+                            `Analytics not available for ${selectedInspection.status} inspections.`,
+                            'warning'
+                          )
+                          return
+                        }
+                        handleViewReport(selectedInspection)
+                      }}
+                      className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700"
+                    >
                     View Report
                   </button>
                 </div>
@@ -782,7 +781,26 @@ const InspectionsPage = () => {
             </div>
           </div>
         )}
+
+        {/* KPI Report Modal */}
+        {showReportModal && selectedInspection && (
+          <InspectionReportModal
+            isOpen={showReportModal}
+            onClose={() => {
+              setShowReportModal(false)
+              setSelectedInspection(null)
+            }}
+            inspection={selectedInspection}
+          />
+        )}
       </div>
+      {toast && (
+      <Toast
+          message={toast.message}
+          type={toast.type}
+          onClose={hideToast}
+        />
+      )}
     </div>
   )
 }

@@ -7,7 +7,7 @@ const inter = Inter({ subsets: ['latin'] })
 
 export const metadata: Metadata = {
   title: 'Marine Vessel Asset Management',
-  description: 'Comprehensive oil tanker asset management system with KPI tracking - M/T Ocean Pioneer',
+  description: 'Comprehensive oil tanker Vessel management system with KPI tracking - M/T Ocean Pioneer',
 }
 
 export default function RootLayout({

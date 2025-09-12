@@ -46,7 +46,8 @@ const WorkOrdersPage = () => {
   const [selectedWorkOrder, setSelectedWorkOrder] = useState<WorkOrder | null>(null)
   const [showCreateForm, setShowCreateForm] = useState(false)
   const [formLoading, setFormLoading] = useState(false)
-
+  const [showEditForm, setShowEditForm] = useState(false)
+  const [editingWorkOrder, setEditingWorkOrder] = useState<WorkOrder | null>(null)
   const [formData, setFormData] = useState({
     title: '',
     description: '',
@@ -57,7 +58,8 @@ const WorkOrdersPage = () => {
     requestedBy: '',
     assignedTo: '',
     scheduledStartDate: '',
-    estimatedHours: 0
+    estimatedHours: 0,
+    status: 'open'
   })
 
   useEffect(() => {
@@ -130,8 +132,13 @@ const WorkOrdersPage = () => {
         setShowCreateForm(false)
         resetForm()
       } else {
-        const error = await response.json()
-        alert(error.error || 'Failed to create work order')
+        const errorData = await response.json()
+        
+        if (response.status === 409) {
+          alert('ID conflict detected. Please try creating the work order again.')
+        } else {
+          alert(errorData.error || 'Failed to create work order')
+        }
       }
     } catch (error) {
       console.error('Error creating work order:', error)
@@ -152,10 +159,86 @@ const WorkOrdersPage = () => {
       requestedBy: '',
       assignedTo: '',
       scheduledStartDate: '',
-      estimatedHours: 0
+      estimatedHours: 0,
+      status: 'open'
     })
   }
+  const handleDeleteWorkOrder = async (workOrderId: string) => {
+    if (!confirm('Are you sure you want to delete this work order? This action cannot be undone.')) {
+      return
+    }
 
+    try {
+      const response = await fetch(`/api/workorders?id=${workOrderId}`, {
+        method: 'DELETE'
+      })
+
+      if (response.ok) {
+        await fetchWorkOrders()
+        setSelectedWorkOrder(null)
+      } else {
+        const errorData = await response.json()
+        alert(errorData.error || 'Failed to delete work order')
+      }
+    } catch (error) {
+      console.error('Error deleting work order:', error)
+      alert('Network error - please try again')
+    }
+  } 
+  const handleEditWorkOrder = (workOrder: WorkOrder) => {
+    setEditingWorkOrder(workOrder)
+    setFormData({
+      title: workOrder.title,
+      description: workOrder.description,
+      assetId: workOrder.assetId,
+      workType: workOrder.workType,
+      priority: workOrder.priority,
+      category: workOrder.category,
+      requestedBy: workOrder.requestedBy,
+      assignedTo: workOrder.assignedTo || '',
+      scheduledStartDate: workOrder.scheduledStartDate || '',
+      estimatedHours: workOrder.estimatedHours || 0,
+      status: workOrder.status 
+    })
+    setShowEditForm(true)
+  }
+  const handleUpdateWorkOrder = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setFormLoading(true)
+
+    try {
+      const selectedAsset = assets.find(asset => asset.id === formData.assetId)
+      
+      const updateData = {
+        ...formData,
+        id: editingWorkOrder?.id,
+        assetName: selectedAsset?.name || 'Unknown Asset'
+      }
+
+      const response = await fetch('/api/workorders', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(updateData)
+      })
+
+      if (response.ok) {
+        await fetchWorkOrders()
+        setShowEditForm(false)
+        setEditingWorkOrder(null)
+        resetForm()
+      } else {
+        const errorData = await response.json()
+        alert(errorData.error || 'Failed to update work order')
+      }
+    } catch (error) {
+      console.error('Error updating work order:', error)
+      alert('Network error - please try again')
+    } finally {
+      setFormLoading(false)
+    }
+  }
   const getPriorityColor = (priority: string) => {
     switch (priority) {
       case 'critical': return 'bg-red-100 text-red-800 border-red-200'
@@ -175,7 +258,25 @@ const WorkOrdersPage = () => {
       default: return 'bg-gray-100 text-gray-800'
     }
   }
+  const quickStatusUpdate = async (workOrderId: string, newStatus: string) => {
+    try {
+      const response = await fetch('/api/workorders', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ id: workOrderId, status: newStatus })
+      })
 
+      if (response.ok) {
+        await fetchWorkOrders()
+      } else {
+        alert('Failed to update status')
+      }
+    } catch (error) {
+      alert('Error updating status')
+    }
+  }
   const getStatusIcon = (status: string) => {
     switch (status) {
       case 'completed': return <CheckCircle className="h-4 w-4 text-green-500" />
@@ -384,7 +485,33 @@ const WorkOrdersPage = () => {
                       )}
                     </div>
                   </div>
-                  
+                  {/* Quick Status Update Buttons */}
+                  <div className="mt-3 flex items-center space-x-2">
+                    {workOrder.status === 'open' && (
+                      <button 
+                        onClick={() => quickStatusUpdate(workOrder.id, 'in_progress')}
+                        className="px-3 py-1 text-xs bg-blue-100 text-blue-800 rounded-full hover:bg-blue-200 transition-colors"
+                      >
+                        Start Work
+                      </button>
+                    )}
+                    {workOrder.status === 'in_progress' && (
+                      <button 
+                        onClick={() => quickStatusUpdate(workOrder.id, 'completed')}
+                        className="px-3 py-1 text-xs bg-green-100 text-green-800 rounded-full hover:bg-green-200 transition-colors"
+                      >
+                        Mark Complete
+                      </button>
+                    )}
+                    {workOrder.status === 'open' && (
+                      <button 
+                        onClick={() => quickStatusUpdate(workOrder.id, 'assigned')}
+                        className="px-3 py-1 text-xs bg-purple-100 text-purple-800 rounded-full hover:bg-purple-200 transition-colors"
+                      >
+                        Assign
+                      </button>
+                    )}
+                  </div>
                   <div className="flex items-center space-x-2 ml-4">
                     <button 
                       onClick={() => setSelectedWorkOrder(workOrder)}
@@ -393,7 +520,11 @@ const WorkOrdersPage = () => {
                     >
                       <Eye className="h-4 w-4" />
                     </button>
-                    <button className="p-2 text-gray-400 hover:text-green-600 rounded-md hover:bg-green-50" title="Edit">
+                    <button 
+                      onClick={() => handleEditWorkOrder(workOrder)}
+                      className="p-2 text-gray-400 hover:text-green-600 rounded-md hover:bg-green-50" 
+                      title="Edit"
+                    >
                       <Edit className="h-4 w-4" />
                     </button>
                   </div>
@@ -628,7 +759,224 @@ const WorkOrdersPage = () => {
             </div>
           </div>
         )}
+        {/* Edit Work Order Modal */}
+          {showEditForm && editingWorkOrder && (
+            <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+              <div className="bg-white rounded-lg max-w-2xl w-full mx-4 max-h-[90vh] overflow-y-auto">
+                <div className="p-6">
+                  <div className="flex justify-between items-center mb-6">
+                    <h2 className="text-xl font-bold text-gray-900">Edit Work Order</h2>
+                    <button 
+                      onClick={() => {
+                        setShowEditForm(false)
+                        setEditingWorkOrder(null)
+                        resetForm()
+                      }}
+                      className="text-gray-400 hover:text-gray-600"
+                      disabled={formLoading}
+                    >
+                      <X className="h-6 w-6" />
+                    </button>
+                  </div>
+                  
+                  <form onSubmit={handleUpdateWorkOrder} className="space-y-4">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">
+                          Work Order Title *
+                        </label>
+                        <input
+                          type="text"
+                          value={formData.title}
+                          onChange={(e) => setFormData({...formData, title: e.target.value})}
+                          required
+                          className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                          placeholder="Enter work order title"
+                          disabled={formLoading}
+                        />
+                      </div>
 
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">
+                          Asset *
+                        </label>
+                        <select
+                          value={formData.assetId}
+                          onChange={(e) => setFormData({...formData, assetId: e.target.value})}
+                          required
+                          className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                          disabled={formLoading}
+                        >
+                          <option value="">Select Asset</option>
+                          {assets.map(asset => (
+                            <option key={asset.id} value={asset.id}>
+                              {asset.name} ({asset.id})
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">
+                        Description *
+                      </label>
+                      <textarea
+                        value={formData.description}
+                        onChange={(e) => setFormData({...formData, description: e.target.value})}
+                        required
+                        rows={3}
+                        className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        placeholder="Describe the work to be performed"
+                        disabled={formLoading}
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">
+                          Work Type
+                        </label>
+                        <select
+                          value={formData.workType}
+                          onChange={(e) => setFormData({...formData, workType: e.target.value})}
+                          className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                          disabled={formLoading}
+                        >
+                          <option value="corrective">Corrective</option>
+                          <option value="preventive">Preventive</option>
+                          <option value="inspection">Inspection</option>
+                          <option value="emergency">Emergency</option>
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">
+                          Priority
+                        </label>
+                        <select
+                          value={formData.priority}
+                          onChange={(e) => setFormData({...formData, priority: e.target.value as any})}
+                          className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                          disabled={formLoading}
+                        >
+                          <option value="low">Low</option>
+                          <option value="medium">Medium</option>
+                          <option value="high">High</option>
+                          <option value="critical">Critical</option>
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">
+                          Category
+                        </label>
+                        <select
+                          value={formData.category}
+                          onChange={(e) => setFormData({...formData, category: e.target.value})}
+                          className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                          disabled={formLoading}
+                        >
+                          <option value="mechanical">Mechanical</option>
+                          <option value="electrical">Electrical</option>
+                          <option value="structural">Structural</option>
+                          <option value="safety">Safety</option>
+                          <option value="navigation">Navigation</option>
+                          <option value="cargo">Cargo</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">
+                          Requested By *
+                        </label>
+                        <input
+                          type="text"
+                          value={formData.requestedBy}
+                          onChange={(e) => setFormData({...formData, requestedBy: e.target.value})}
+                          required
+                          className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                          placeholder="e.g., Chief Engineer"
+                          disabled={formLoading}
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">
+                          Assign To
+                        </label>
+                        <input
+                          type="text"
+                          value={formData.assignedTo}
+                          onChange={(e) => setFormData({...formData, assignedTo: e.target.value})}
+                          className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                          placeholder="e.g., 2nd Engineer"
+                          disabled={formLoading}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">
+                          Scheduled Start Date
+                        </label>
+                        <input
+                          type="datetime-local"
+                          value={formData.scheduledStartDate}
+                          onChange={(e) => setFormData({...formData, scheduledStartDate: e.target.value})}
+                          className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                          disabled={formLoading}
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 mb-1">
+                          Estimated Hours
+                        </label>
+                        <input
+                          type="number"
+                          value={formData.estimatedHours}
+                          onChange={(e) => setFormData({...formData, estimatedHours: Number(e.target.value)})}
+                          min="0"
+                          step="0.5"
+                          className="w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                          placeholder="0"
+                          disabled={formLoading}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex justify-end space-x-3 pt-4 border-t border-gray-200">
+                      <button 
+                        type="button"
+                        onClick={() => {
+                          setShowEditForm(false)
+                          setEditingWorkOrder(null)
+                          resetForm()
+                        }}
+                        className="px-4 py-2 border border-gray-300 rounded-md text-gray-700 hover:bg-gray-50"
+                        disabled={formLoading}
+                      >
+                        Cancel
+                      </button>
+                      <button 
+                        type="submit"
+                        className="inline-flex items-center px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 disabled:bg-blue-300"
+                        disabled={formLoading}
+                      >
+                        {formLoading && <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2"></div>}
+                        <Save className="h-4 w-4 mr-2" />
+                        {formLoading ? 'Updating...' : 'Update Work Order'}
+                      </button>
+                    </div>
+                  </form>
+                </div>
+              </div>
+            </div>
+          )}
         {/* Work Order Detail Modal */}
         {selectedWorkOrder && (
           <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
@@ -639,6 +987,7 @@ const WorkOrdersPage = () => {
                     <h2 className="text-xl font-bold text-gray-900">{selectedWorkOrder.title}</h2>
                     <p className="text-gray-500 font-mono">{selectedWorkOrder.id}</p>
                   </div>
+
                   <button 
                     onClick={() => setSelectedWorkOrder(null)}
                     className="text-gray-400 hover:text-gray-600"
@@ -693,13 +1042,16 @@ const WorkOrdersPage = () => {
                   
                   <div className="flex justify-end space-x-3 pt-4 border-t">
                     <button 
+                      onClick={() => handleDeleteWorkOrder(selectedWorkOrder.id)}
+                      className="px-4 py-2 bg-red-600 text-white rounded-md hover:bg-red-700"
+                    >
+                      Delete Work Order
+                    </button>
+                    <button 
                       onClick={() => setSelectedWorkOrder(null)}
                       className="px-4 py-2 border border-gray-300 rounded-md text-gray-700 hover:bg-gray-50"
                     >
                       Close
-                    </button>
-                    <button className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700">
-                      Edit Work Order
                     </button>
                   </div>
                 </div>

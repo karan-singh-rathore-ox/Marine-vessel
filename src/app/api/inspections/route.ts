@@ -58,29 +58,64 @@ export async function GET(request: NextRequest) {
     
     // Get summary statistics
     const stats = await Inspection.aggregate([
-      { $match: query },
+      { 
+        $match: {
+          ...query, // Include existing filters
+          status: { $in: ['completed', 'in_progress'] } // Only completed and in_progress
+        } 
+      },
       {
         $group: {
           _id: null,
-          totalInspections: { $sum: 1 },
+          totalActiveInspections: { $sum: 1 }, // Total completed + in_progress
           completedCount: {
             $sum: { $cond: [{ $eq: ['$status', 'completed'] }, 1, 0] }
-          },
-          scheduledCount: {
-            $sum: { $cond: [{ $eq: ['$status', 'scheduled'] }, 1, 0] }
           },
           inProgressCount: {
             $sum: { $cond: [{ $eq: ['$status', 'in_progress'] }, 1, 0] }
           },
-          overdueCount: {
-            $sum: { $cond: [{ $eq: ['$status', 'overdue'] }, 1, 0] }
+          // Analytics metrics (only from completed inspections)
+          averageComplianceScore: { 
+            $avg: { 
+              $cond: [
+                { $eq: ['$status', 'completed'] }, 
+                '$complianceScore', 
+                null 
+              ] 
+            } 
           },
-          criticalCount: {
-            $sum: { $cond: [{ $eq: ['$priority', 'critical'] }, 1, 0] }
+          totalFindings: { 
+            $sum: { 
+              $cond: [
+                { $eq: ['$status', 'completed'] }, 
+                '$findings', 
+                0 
+              ] 
+            } 
           },
-          averageComplianceScore: { $avg: '$complianceScore' },
-          totalFindings: { $sum: '$findings' },
-          totalDeficiencies: { $sum: '$deficiencies' }
+          totalDeficiencies: { 
+            $sum: { 
+              $cond: [
+                { $eq: ['$status', 'completed'] }, 
+                '$deficiencies', 
+                0 
+              ] 
+            } 
+          },
+          criticalCompletedCount: {
+            $sum: { 
+              $cond: [
+                { 
+                  $and: [
+                    { $eq: ['$status', 'completed'] },
+                    { $eq: ['$priority', 'critical'] }
+                  ]
+                }, 
+                1, 
+                0 
+              ] 
+            }
+          }
         }
       }
     ])
@@ -126,7 +161,11 @@ export async function POST(request: NextRequest) {
     
     // Generate unique inspection ID
     const year = new Date().getFullYear()
-    const lastInspection = await Inspection.findOne({}, {}, { sort: { createdAt: -1 } })
+    const lastInspection = await Inspection.findOne(
+      { id: { $regex: `^INS-${year}-` } }, // Only inspections from current year
+      {},
+      { sort: { id: -1 } } // Sort by ID descending to get highest sequence
+    )
     let sequence = 1
     
     if (lastInspection && lastInspection.id) {
